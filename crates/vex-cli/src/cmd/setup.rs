@@ -33,13 +33,34 @@ const CHOICES: [(&str, &[Agent]); 4] = [
 ];
 
 /// Whether to ask: a person at a terminal, no `--json`, no `--agent`, and
-/// no harness already wired to vex in this project.
+/// a harness on this machine not yet wired to vex in this project.
 pub fn should_ask(json: bool, agents: &[Agent], root: Option<&std::path::Path>) -> bool {
     !json
         && agents.is_empty()
         && std::io::stdin().is_terminal()
         && std::io::stderr().is_terminal()
-        && root.is_none_or(|r| vex_app::agent::configured(r).is_empty())
+        && unwired(&wired(root), on_path("claude"), on_path("codex"))
+}
+
+/// The harnesses already wired to vex in the project, if there is one.
+pub fn wired(root: Option<&std::path::Path>) -> Vec<Agent> {
+    root.map(vex_app::agent::configured).unwrap_or_default()
+}
+
+/// Whether there is a harness left to wire: nothing is wired yet, or one
+/// that is installed is not. Wiring one never hides the other.
+pub(crate) fn unwired(wired: &[Agent], claude: bool, codex: bool) -> bool {
+    wired.is_empty()
+        || (claude && !wired.contains(&Agent::Claude))
+        || (codex && !wired.contains(&Agent::Codex))
+}
+
+/// The menu default: the installed harnesses not yet wired.
+pub(crate) fn unwired_default(wired: &[Agent], claude: bool, codex: bool) -> usize {
+    default_choice(
+        claude && !wired.contains(&Agent::Claude),
+        codex && !wired.contains(&Agent::Codex),
+    )
 }
 
 /// Whether a long embed may be put to the person: at a terminal, no
@@ -75,11 +96,15 @@ pub(crate) fn parse_choice(reply: &str, default: usize) -> Option<usize> {
 }
 
 /// Ask on stderr, read stdin; Neither on end of input or after three
-/// replies that are not on the menu.
-pub fn ask() -> Vec<Agent> {
-    let default = default_choice(on_path("claude"), on_path("codex"));
+/// replies that are not on the menu. Harnesses already `wired` stay wired.
+pub fn ask(wired: &[Agent]) -> Vec<Agent> {
+    let default = unwired_default(wired, on_path("claude"), on_path("codex"));
     let mut err = std::io::stderr().lock();
     let _ = writeln!(err, "Which agent should use vex in this project?");
+    if !wired.is_empty() {
+        let names: Vec<&str> = wired.iter().map(|a| a.name()).collect();
+        let _ = writeln!(err, "  (already wired: {})", names.join(", "));
+    }
     for (i, (label, _)) in CHOICES.iter().enumerate() {
         let _ = writeln!(err, "  {}) {label}", i + 1);
     }
@@ -176,6 +201,24 @@ mod tests {
         assert_eq!(parse_embed_choice("3"), Some(Later));
         assert_eq!(parse_embed_choice("later"), Some(Later));
         assert_eq!(parse_embed_choice("4"), None);
+    }
+
+    #[test]
+    fn an_installed_harness_left_unwired_is_asked_about() {
+        use Agent::*;
+        // Nothing wired: always ask, as before.
+        assert!(unwired(&[], false, false));
+        assert!(unwired(&[], true, true));
+        // Codex wired, Claude installed but not wired: ask, offering Claude.
+        assert!(unwired(&[Codex], true, true));
+        assert_eq!(unwired_default(&[Codex], true, true), 0);
+        assert!(unwired(&[Claude], true, true));
+        assert_eq!(unwired_default(&[Claude], true, true), 1);
+        // Every installed harness is wired: do not ask again.
+        assert!(!unwired(&[Codex], false, true));
+        assert!(!unwired(&[Claude, Codex], true, true));
+        // Nothing wired yet and both installed: Both.
+        assert_eq!(unwired_default(&[], true, true), 2);
     }
 
     #[test]

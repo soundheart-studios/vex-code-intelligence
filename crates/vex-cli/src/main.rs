@@ -431,7 +431,7 @@ fn run_cli(cli: Cli) -> i32 {
             let root = vex_app::project::project_root(&here(path.clone())).ok();
             let asked = cmd::setup::should_ask(cli.json, &agents, root.as_deref());
             if asked {
-                agents = cmd::setup::ask();
+                agents = cmd::setup::ask(&cmd::setup::wired(root.as_deref()));
             }
             // At a terminal a long embed is timed first and the person
             // chooses when it runs.
