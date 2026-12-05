@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "toolschema-v0.1",
+  "title": ".toolschema.json (v0.1 draft)",
+  "description": "A repo-root index of the metadata, configuration and read-only command outputs that local developer and agent tools own. Each tool writes only tools.<its name>.",
+  "type": "object",
+  "required": ["version", "tools"],
+  "properties": {
+    "version": { "const": "0.1" },
+    "tools": {
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/tool" }
+    }
+  },
+  "$defs": {
+    "tool": {
+      "type": "object",
+      "required": ["description", "artifacts"],
+      "properties": {
+        "root": { "description": "The tool's folder in the repository, when it has one.", "type": "string" },
+        "description": { "type": "string" },
+        "version": { "description": "The tool version that wrote this entry.", "type": "string" },
+        "artifacts": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/artifact" } }
+      }
+    },
+    "artifact": {
+      "type": "object",
+      "required": ["kind", "format"],
+      "anyOf": [
+        { "required": ["path"] },
+        { "required": ["command"] }
+      ],
+      "dependentRequired": { "path": ["committed"] },
+      "properties": {
+        "kind": { "description": "An open vocabulary: config, report, job_scope, decisions, cache, ...", "type": "string" },
+        "description": { "type": "string" },
+        "path": { "description": "Repo-relative path or glob.", "type": "string" },
+        "command": {
+          "description": "A read-only command that prints the artifact on stdout, split on whitespace (no quoting). Its first word is the tool's name; each {name} placeholder fills exactly one argument from params. Consumers run it without a shell.",
+          "type": "string"
+        },
+        "params": {
+          "description": "The command's {placeholders}: what each means and its default.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": ["description"],
+            "properties": {
+              "description": { "type": "string" },
+              "default": { "type": "string" }
+            }
+          }
+        },
+        "format": { "type": "string" },
+        "committed": { "description": "Required with path: tracked in git (true) or ephemeral (false).", "type": "boolean" },
+        "schema": { "description": "Repo-relative path to a JSON Schema (draft 2020-12) for the artifact.", "type": "string" },
+        "schema_command": {
+          "description": "A read-only command that prints the artifact's JSON Schema on stdout; the same execution rules as command.",
+          "type": "string"
+        },
+        "exit_codes": {
+          "description": "For command artifacts: what each exit code means and whether stdout still holds a valid artifact.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": ["meaning", "output"],
+            "properties": {
+              "meaning": { "type": "string" },
+              "output": { "type": "boolean" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

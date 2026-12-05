@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "vex:status/1",
+  "title": "vex status --json",
+  "description": "The project's index: what it holds and whether it is behind the working tree. Exit 0: ok. Exit 1, 2 or 4: an error document.",
+  "oneOf": [
+    { "$ref": "#/$defs/status" },
+    { "$ref": "#/$defs/error" }
+  ],
+  "$defs": {
+    "status": {
+      "type": "object",
+      "required": [
+        "schema", "project_id", "root", "index_path", "files", "chunks", "symbols",
+        "edges", "embedded_chunks", "indexed_head", "index_version", "freshness"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "schema": { "const": 1 },
+        "project_id": { "type": "string" },
+        "root": { "description": "Absolute path of the project.", "type": "string" },
+        "index_path": { "type": "string" },
+        "files": { "type": "integer", "minimum": 0 },
+        "chunks": { "type": "integer", "minimum": 0 },
+        "symbols": { "type": "integer", "minimum": 0 },
+        "edges": {
+          "description": "Edge counts by kind (CALLS, IMPORTS, ...).",
+          "type": "object",
+          "additionalProperties": { "type": "integer", "minimum": 0 }
+        },
+        "embedded_chunks": { "type": "integer", "minimum": 0 },
+        "indexed_head": { "description": "The git HEAD last indexed.", "type": ["string", "null"] },
+        "index_version": { "type": ["string", "null"] },
+        "freshness": {
+          "type": "object",
+          "required": ["workspace_changed", "head_changed", "stale"],
+          "additionalProperties": false,
+          "properties": {
+            "workspace_changed": { "type": "boolean" },
+            "head_changed": { "type": "boolean" },
+            "stale": { "type": "boolean" }
+          }
+        }
+      }
+    },
+    "error": {
+      "type": "object",
+      "required": ["schema", "error", "message"],
+      "additionalProperties": false,
+      "properties": {
+        "schema": { "const": 1 },
+        "error": { "type": "string" },
+        "message": { "type": "string" }
+      }
+    }
+  }
+}

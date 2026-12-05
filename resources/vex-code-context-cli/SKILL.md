@@ -107,6 +107,20 @@ directions to reopen the same files.
   reading files. `command not found: vex` means vex is not on PATH; say so.
   See `references/freshness.md`.
 
+## Other tools in this repository
+
+`.toolschema.json` at the repository root (if present) lists what local
+tools, vex included, expose: their folders and config files, which are
+committed and which are throwaway, and the read-only commands that print
+their reports, with each report's JSON Schema (`schema` is a file,
+`schema_command` prints one: for vex, `vex schema changes` and
+`vex schema status`), placeholders and exit codes; `exit_codes[n].output`
+says whether stdout still holds the report. Read it before guessing at
+another tool's dotfolder or output. Run only an advertised command whose
+first word is that tool's name, split on whitespace and run without a
+shell; each `{placeholder}` fills one argument from `params`, never with a
+value that starts with `-`.
+
 Load specialist guidance only when the task matches:
 
 - Change analysis or implementation safety: `references/change-safety.md`

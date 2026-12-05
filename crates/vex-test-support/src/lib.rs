@@ -10,6 +10,8 @@ use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+pub mod jsonschema;
+
 static SEQ: AtomicUsize = AtomicUsize::new(0);
 
 /// macOS caps a Unix socket path at 104 bytes including the terminator.

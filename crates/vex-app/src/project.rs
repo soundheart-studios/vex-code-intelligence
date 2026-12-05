@@ -184,6 +184,8 @@ pub struct InitReport {
     pub index: IndexReport,
     /// One entry per `--agent` harness configured.
     pub agents: Vec<crate::agent::AgentReport>,
+    /// `.toolschema.json`, created or brought up to date.
+    pub toolschema: crate::toolschema::Report,
 }
 
 fn register(home: &Path, root: &Path) -> Result<(String, &'static str), ProjectError> {
@@ -224,6 +226,8 @@ fn init_prefetched(
     vex_store::home::ensure(home).map_err(|e| ProjectError::Store(e.to_string()))?;
     let root = project_root(start)?;
     let (id, registration) = register(home, &root)?;
+    // Before indexing, so the index already holds the file it writes.
+    let toolschema = crate::toolschema::install(&root);
     let idx = Index::open(&index_path(home, &id))?;
     // First use fetches the model up front, where its progress can show,
     // rather than inside the first embedding call.
@@ -244,6 +248,7 @@ fn init_prefetched(
             registration,
             index,
             agents,
+            toolschema,
         },
         model_failure,
     ))

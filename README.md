@@ -68,6 +68,13 @@ removed), and the installed skill teaches the agent the same workflow as `vex â€
 they run without a prompt. Any agent with a shell can use vex this way. `--via mcp` switches back;
 without `--via`, a re-run keeps the project's current mode. At a terminal, `vex init` asks.
 
+**Tool index:** `vex init` also writes vex's entry into `.toolschema.json` at the repository root
+(creating the file if needed, never touching other tools' entries). It advertises `vex changes` and
+`vex status` as read-only reports, each with a JSON Schema that `vex schema changes` / `vex schema
+status` prints, plus their exit codes. The spec is a v0.1 working draft,
+[docs/toolschema-spec.md](docs/toolschema-spec.md); its meta-schema is
+[resources/schemas/toolschema-v0.1.schema.json](resources/schemas/toolschema-v0.1.schema.json).
+
 A self-starting, self-stopping daemon keeps indexes fresh (file watchers + git hooks) and the
 embedding model warm. If the daemon is unavailable, the CLI runs the same code in-process and
 prints byte-identical output.
@@ -79,7 +86,7 @@ prints byte-identical output.
 | Setup | `init [--agent claude\|codex\|all] [--via mcp\|cli]`, `hook install/uninstall/status`, `forget`, `projects`, `doctor` |
 | Indexing | `index [--force] [--defer-embed]`, `sync [--wait]`, `embed`, `status` |
 | Queries | `search`, `expand`, `context`, `impact`, `map`, `grep`, `changes [--base REF] [--staged]`, `parse` |
-| Runtime | `daemon status/start/stop/restart`, `models list/pull/unload`, `mcp` |
+| Runtime | `daemon status/start/stop/restart`, `models list/pull/unload`, `mcp`, `schema changes\|status` |
 
 Every command takes `--json` for a stable, versioned machine format (`"schema": 1`). `vex mcp`
 serves the same query tools over MCP stdio. Exit codes: `0` ok, `1` usage, `2` no index, `3` stale

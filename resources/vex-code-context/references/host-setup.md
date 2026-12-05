@@ -14,3 +14,6 @@ Load this when installing, upgrading, or diagnosing agent wiring.
   `vex` commands. `--via mcp` switches back.
 - vex owns only its named MCP entry, its fenced Codex block and this skill
   directory. Other servers and settings survive every re-run.
+- `vex init` also creates `.toolschema.json` at the repository root, or
+  brings its `tools.vex` entry up to date, leaving every other tool's entry
+  as it was. The indexer skips that file.

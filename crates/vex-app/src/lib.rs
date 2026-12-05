@@ -25,6 +25,7 @@ pub mod selector;
 pub mod symbols;
 pub mod sync;
 pub mod tools;
+pub mod toolschema;
 pub mod version;
 pub mod walk;
 pub mod windows;

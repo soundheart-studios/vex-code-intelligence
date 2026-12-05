@@ -124,6 +124,9 @@ pub const GENERATED_PATTERNS: &[&str] = &[
     "*.generated.*",
     "package-lock.json",
     "*.lock",
+    // Beyond Cortex: the tool index `vex init` writes (see toolschema.rs);
+    // metadata, not code, and indexing it would leave every init stale.
+    ".toolschema.json",
 ];
 pub const SECRET_PATTERNS: &[&str] = &[
     "*.pem",

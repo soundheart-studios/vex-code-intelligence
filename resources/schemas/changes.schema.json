@@ -1,0 +1,293 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "vex:changes/1",
+  "title": "vex changes --json",
+  "description": "Changed symbols and the upstream callers they may break: the working tree against git's index, a base ref (--base, adding symbol_shapes and constructs), or git's index against HEAD (--staged). Exit 0: ok. Exit 3: the index is stale; the report is still printed, with a freshness block. Exit 1, 2 or 4: an error document.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/report"
+    },
+    {
+      "$ref": "#/$defs/no_changes"
+    },
+    {
+      "$ref": "#/$defs/error"
+    }
+  ],
+  "$defs": {
+    "report": {
+      "type": "object",
+      "required": [
+        "schema",
+        "summary",
+        "changed",
+        "affected",
+        "note"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "schema": {
+          "const": 1
+        },
+        "summary": {
+          "type": "object",
+          "required": [
+            "changed_files",
+            "changed_symbols",
+            "affected_symbols",
+            "risk_level"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "changed_files": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "changed_symbols": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "affected_symbols": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "risk_level": {
+              "description": "Coarse: low (no callers), medium (at most 3 callers at confidence >= 0.7), high.",
+              "enum": [
+                "low",
+                "medium",
+                "high"
+              ]
+            }
+          }
+        },
+        "changed": {
+          "description": "Symbols whose span holds a changed line.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "symbol",
+              "kind",
+              "file"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "symbol": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "file": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "affected": {
+          "description": "Upstream callers of changed symbols, strongest first, at most 30.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "symbol",
+              "via",
+              "depth",
+              "confidence"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "symbol": {
+                "type": "string"
+              },
+              "via": {
+                "description": "The changed symbol it reaches.",
+                "type": "string"
+              },
+              "depth": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "confidence": {
+                "description": ">= 0.9 trustworthy; about 0.7 verify the receiver type; <= 0.6 a name match only.",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            }
+          }
+        },
+        "note": {
+          "type": "string"
+        },
+        "symbol_shapes": {
+          "$ref": "#/$defs/symbol_shapes"
+        },
+        "constructs": {
+          "$ref": "#/$defs/constructs"
+        },
+        "shape_abstention": {
+          "$ref": "#/$defs/shape_abstention"
+        },
+        "freshness": {
+          "$ref": "#/$defs/freshness"
+        }
+      }
+    },
+    "no_changes": {
+      "type": "object",
+      "required": [
+        "schema",
+        "summary"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "schema": {
+          "const": 1
+        },
+        "summary": {
+          "description": "Nothing changed, or not a git repository.",
+          "type": "string"
+        },
+        "symbol_shapes": {
+          "$ref": "#/$defs/symbol_shapes"
+        },
+        "constructs": {
+          "$ref": "#/$defs/constructs"
+        },
+        "shape_abstention": {
+          "$ref": "#/$defs/shape_abstention"
+        },
+        "freshness": {
+          "$ref": "#/$defs/freshness"
+        }
+      }
+    },
+    "symbol_shapes": {
+      "description": "With --base: how each changed symbol changed.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "file",
+          "shape",
+          "kind"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "file": {
+            "type": "string"
+          },
+          "shape": {
+            "enum": [
+              "added",
+              "removed",
+              "moved",
+              "body-edited",
+              "signature-edited"
+            ]
+          },
+          "from_line": {
+            "type": "integer"
+          },
+          "to_line": {
+            "type": "integer"
+          },
+          "kind": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "constructs": {
+      "description": "With --base: conditionals, returns and throws in changed files, and whether the change introduced them.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "type",
+          "line",
+          "text",
+          "file",
+          "origin"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "line": {
+            "type": "integer"
+          },
+          "text": {
+            "type": "string"
+          },
+          "file": {
+            "type": "string"
+          },
+          "origin": {
+            "enum": [
+              "introduced",
+              "pre-existing"
+            ]
+          }
+        }
+      }
+    },
+    "shape_abstention": {
+      "description": "With --base: why shapes were not computed (the base cannot be resolved).",
+      "type": "string"
+    },
+    "freshness": {
+      "description": "Present only when the index is behind the working tree (exit 3).",
+      "type": "object",
+      "required": [
+        "index_stale",
+        "index_age_s",
+        "reindex"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "index_stale": {
+          "type": "boolean"
+        },
+        "index_age_s": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "reindex": {
+          "type": "string"
+        }
+      }
+    },
+    "error": {
+      "type": "object",
+      "required": [
+        "schema",
+        "error",
+        "message"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "schema": {
+          "const": 1
+        },
+        "error": {
+          "description": "A stable code, e.g. no_index.",
+          "type": "string"
+        },
+        "message": {
+          "description": "What went wrong and the fix.",
+          "type": "string"
+        }
+      }
+    }
+  }
+}

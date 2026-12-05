@@ -213,6 +213,12 @@ enum Command {
     Projects,
     /// Serve the query tools over MCP stdio (for agent harnesses).
     Mcp,
+    /// The JSON Schema (draft 2020-12) of a command's `--json` output, as
+    /// `.toolschema.json` advertises it.
+    Schema {
+        #[arg(value_parser = vex_app::toolschema::kinds())]
+        kind: String,
+    },
     /// The most-depended-on files and symbols (at most 12 files), packed
     /// to a token budget. Exits 3 when the index is stale.
     Map {
@@ -401,6 +407,11 @@ fn run_cli(cli: Cli) -> i32 {
         return exit::OK;
     }
     match cli.command {
+        Some(Command::Schema { kind }) => {
+            let text = vex_app::toolschema::schema(&kind).expect("clap checked the kind");
+            outln!("{}", text.trim_end());
+            exit::OK
+        }
         Some(Command::Doctor) => {
             let report = vex_app::doctor::doctor(vex_store_home().as_deref());
             if cli.json {
@@ -526,6 +537,14 @@ fn run_cli(cli: Cli) -> i32 {
                                 a.skill.display()
                             );
                         }
+                    }
+                    match &r.toolschema.reason {
+                        Some(reason) => errln!("vex: .toolschema.json left unchanged: {reason}"),
+                        None => outln!(
+                            "toolschema: {} {}",
+                            r.toolschema.action,
+                            r.toolschema.path.display()
+                        ),
                     }
                     let pending = r.index.embed.as_ref().map_or(0, |e| e.pending);
                     match choice.get() {
