@@ -9,5 +9,8 @@ Load this when installing, upgrading, or diagnosing agent wiring.
   `.claude/skills/`; Codex reads the fenced `[mcp_servers.vex]` block in
   `.codex/config.toml` and this skill under `.agents/skills/`. Both start bare
   `vex mcp` from the repository, so `vex` must be on PATH.
+- `vex init --agent claude --via cli` wires the agent without MCP: the
+  server entry is removed and this skill is replaced by one that teaches the
+  `vex` commands. `--via mcp` switches back.
 - vex owns only its named MCP entry, its fenced Codex block and this skill
   directory. Other servers and settings survive every re-run.

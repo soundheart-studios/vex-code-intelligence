@@ -3,7 +3,7 @@
 //! know, and when a long embed is ahead, when to run it.
 
 use std::io::{BufRead, IsTerminal, Write};
-use vex_app::agent::Agent;
+use vex_app::agent::{Agent, Via};
 use vex_app::project::{EmbedChoice, EmbedEstimate};
 
 /// Embeds expected to take less than this run without asking.
@@ -40,6 +40,59 @@ pub fn should_ask(json: bool, agents: &[Agent], root: Option<&std::path::Path>) 
         && std::io::stdin().is_terminal()
         && std::io::stderr().is_terminal()
         && unwired(&wired(root), on_path("claude"), on_path("codex"))
+}
+
+/// How `agent` already reaches vex in the project, if it is wired.
+pub fn mode(root: Option<&std::path::Path>, agent: Agent) -> Option<Via> {
+    root.and_then(|r| vex_app::agent::mode(r, agent))
+}
+
+/// The second menu, in order: (choice, label, what it means).
+const VIA_CHOICES: [(Via, &str, &str); 2] = [
+    (
+        Via::Mcp,
+        "MCP tools",
+        "the harness starts `vex mcp`; the agent calls vex as tools",
+    ),
+    (
+        Via::Cli,
+        "Command line",
+        "no MCP server; the agent runs `vex` commands in its shell",
+    ),
+];
+
+/// A reply to the via menu: a number, a name, or empty for MCP.
+pub(crate) fn parse_via_choice(reply: &str) -> Option<Via> {
+    match reply.trim().to_ascii_lowercase().as_str() {
+        "" | "1" | "mcp" | "tools" => Some(Via::Mcp),
+        "2" | "cli" | "command line" | "shell" => Some(Via::Cli),
+        _ => None,
+    }
+}
+
+/// Ask how the chosen agents reach vex; MCP on end of input or after three
+/// replies that are not on the menu.
+pub fn ask_via() -> Via {
+    let mut err = std::io::stderr().lock();
+    let _ = writeln!(err, "How should it reach vex?");
+    for (i, (_, label, what)) in VIA_CHOICES.iter().enumerate() {
+        let _ = writeln!(err, "  {}) {label}: {what}", i + 1);
+    }
+    let stdin = std::io::stdin();
+    for _ in 0..3 {
+        let _ = write!(err, "Choice [1]: ");
+        let _ = err.flush();
+        let mut reply = String::new();
+        if stdin.lock().read_line(&mut reply).unwrap_or(0) == 0 {
+            let _ = writeln!(err);
+            return Via::Mcp;
+        }
+        if let Some(v) = parse_via_choice(&reply) {
+            return v;
+        }
+        let _ = writeln!(err, "Type 1 or 2.");
+    }
+    Via::Mcp
 }
 
 /// The harnesses already wired to vex in the project, if there is one.
@@ -219,6 +272,15 @@ mod tests {
         assert!(!unwired(&[Claude, Codex], true, true));
         // Nothing wired yet and both installed: Both.
         assert_eq!(unwired_default(&[], true, true), 2);
+    }
+
+    #[test]
+    fn via_replies_by_number_name_or_enter() {
+        assert_eq!(parse_via_choice(""), Some(Via::Mcp));
+        assert_eq!(parse_via_choice("1"), Some(Via::Mcp));
+        assert_eq!(parse_via_choice(" 2\n"), Some(Via::Cli));
+        assert_eq!(parse_via_choice("CLI"), Some(Via::Cli));
+        assert_eq!(parse_via_choice("3"), None);
     }
 
     #[test]

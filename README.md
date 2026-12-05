@@ -62,6 +62,12 @@ removes a project's index.
 **Agents:** `vex init --agent claude` (or `codex`) registers `vex mcp` with the harness, so the agent
 gets `search`, `expand`, `context`, `impact`, `map`, `grep` and `detect_changes` as MCP tools (plus `reindex` and `list_projects`).
 
+Add `--via cli` to wire an agent **without MCP**: no server is registered (an existing vex entry is
+removed), and the installed skill teaches the agent the same workflow as `vex …` commands with
+`--json`. For Claude Code it also allows the read-only query commands in `.claude/settings.json`, so
+they run without a prompt. Any agent with a shell can use vex this way. `--via mcp` switches back;
+without `--via`, a re-run keeps the project's current mode. At a terminal, `vex init` asks.
+
 A self-starting, self-stopping daemon keeps indexes fresh (file watchers + git hooks) and the
 embedding model warm. If the daemon is unavailable, the CLI runs the same code in-process and
 prints byte-identical output.
@@ -70,7 +76,7 @@ prints byte-identical output.
 
 | Area | Commands |
 | --- | --- |
-| Setup | `init [--agent claude\|codex\|all]`, `hook install/uninstall/status`, `forget`, `projects`, `doctor` |
+| Setup | `init [--agent claude\|codex\|all] [--via mcp\|cli]`, `hook install/uninstall/status`, `forget`, `projects`, `doctor` |
 | Indexing | `index [--force] [--defer-embed]`, `sync [--wait]`, `embed`, `status` |
 | Queries | `search`, `expand`, `context`, `impact`, `map`, `grep`, `changes [--base REF] [--staged]`, `parse` |
 | Runtime | `daemon status/start/stop/restart`, `models list/pull/unload`, `mcp` |

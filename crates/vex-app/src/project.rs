@@ -201,12 +201,12 @@ fn register(home: &Path, root: &Path) -> Result<(String, &'static str), ProjectE
 }
 
 /// `vex init PATH`: register the project and build its index.
-/// `vex init [PATH] [--agent NAME]...`: register, index, then wire each
-/// requested agent harness to `vex mcp`.
+/// `vex init [PATH] [--agent NAME]... [--via mcp|cli]`: register, index,
+/// then wire each requested agent harness to vex.
 pub fn init(
     home: &Path,
     start: &Path,
-    agents: &[crate::agent::Agent],
+    agents: &[crate::agent::Wiring],
     plan: &Plan,
 ) -> Result<InitReport, ProjectError> {
     Ok(init_prefetched(home, start, agents, plan, !plan.defer)?.0)
@@ -217,7 +217,7 @@ pub fn init(
 fn init_prefetched(
     home: &Path,
     start: &Path,
-    agents: &[crate::agent::Agent],
+    agents: &[crate::agent::Wiring],
     plan: &Plan,
     prefetch: bool,
 ) -> Result<(InitReport, Option<String>), ProjectError> {
@@ -279,7 +279,7 @@ pub struct EmbedEstimate {
 pub fn init_measured(
     home: &Path,
     start: &Path,
-    agents: &[crate::agent::Agent],
+    agents: &[crate::agent::Wiring],
     plan: &Plan,
     ask_over: std::time::Duration,
     decide: impl FnOnce(&EmbedEstimate) -> EmbedChoice,

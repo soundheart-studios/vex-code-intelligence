@@ -83,10 +83,15 @@ enum Command {
     /// asks which agent to wire unless --agent says.
     Init {
         path: Option<std::path::PathBuf>,
-        /// Wire an agent harness to `vex mcp` without asking: claude,
-        /// codex, or all. Repeat for several.
+        /// Wire an agent harness to vex without asking: claude, codex, or
+        /// all. Repeat for several.
         #[arg(long, value_parser = ["claude", "codex", "all"])]
         agent: Vec<String>,
+        /// How the agent reaches vex: mcp (`vex mcp` as MCP tools) or cli
+        /// (no MCP server; the skill teaches the `vex` commands). Default:
+        /// how the project is already wired, else mcp.
+        #[arg(long, value_parser = ["mcp", "cli"])]
+        via: Option<String>,
         /// Index structure now and leave vectors for `vex embed`.
         #[arg(long)]
         defer_embed: bool,
@@ -418,6 +423,7 @@ fn run_cli(cli: Cli) -> i32 {
         Some(Command::Init {
             path,
             agent,
+            via,
             defer_embed,
         }) => {
             let mut agents: Vec<vex_app::agent::Agent> = Vec::new();
@@ -428,11 +434,24 @@ fn run_cli(cli: Cli) -> i32 {
                     }
                 }
             }
+            let mut via = via.as_deref().and_then(vex_app::agent::Via::parse);
             let root = vex_app::project::project_root(&here(path.clone())).ok();
             let asked = cmd::setup::should_ask(cli.json, &agents, root.as_deref());
             if asked {
                 agents = cmd::setup::ask(&cmd::setup::wired(root.as_deref()));
+                if via.is_none()
+                    && !agents.is_empty()
+                    && agents
+                        .iter()
+                        .all(|a| cmd::setup::mode(root.as_deref(), *a).is_none())
+                {
+                    via = Some(cmd::setup::ask_via());
+                }
             }
+            let agents: Vec<vex_app::agent::Wiring> = agents
+                .into_iter()
+                .map(|agent| vex_app::agent::Wiring { agent, via })
+                .collect();
             // At a terminal a long embed is timed first and the person
             // chooses when it runs.
             let measured = !defer_embed && cmd::setup::should_ask_embed(cli.json);
@@ -474,14 +493,39 @@ fn run_cli(cli: Cli) -> i32 {
                     );
                     print_index(&r.index);
                     for a in &r.agents {
-                        outln!(
-                            "{}: {} {} (runs `vex mcp`); skill {} {}",
-                            a.agent,
-                            a.config_action,
-                            a.config.display(),
-                            a.skill_action,
-                            a.skill.display()
-                        );
+                        if a.via == "cli" {
+                            let mcp = match a.config_action {
+                                "removed" => {
+                                    format!("vex server removed from {}", a.config.display())
+                                }
+                                "kept" => format!(
+                                    "hand-written vex server kept in {}",
+                                    a.config.display()
+                                ),
+                                _ => "no MCP server".to_string(),
+                            };
+                            let allow = match (&a.permissions, a.permissions_action) {
+                                (Some(p), Some(action)) => {
+                                    format!("; vex commands allowed {action} {}", p.display())
+                                }
+                                _ => String::new(),
+                            };
+                            outln!(
+                                "{}: via cli ({mcp}){allow}; skill {} {}",
+                                a.agent,
+                                a.skill_action,
+                                a.skill.display()
+                            );
+                        } else {
+                            outln!(
+                                "{}: {} {} (runs `vex mcp`); skill {} {}",
+                                a.agent,
+                                a.config_action,
+                                a.config.display(),
+                                a.skill_action,
+                                a.skill.display()
+                            );
+                        }
                     }
                     let pending = r.index.embed.as_ref().map_or(0, |e| e.pending);
                     match choice.get() {
@@ -503,7 +547,7 @@ fn run_cli(cli: Cli) -> i32 {
                         && vex_app::agent::configured(&r.root).is_empty()
                     {
                         errln!(
-                            "vex: tip: `vex init --agent claude` (or codex, or all) wires your agent to vex"
+                            "vex: tip: `vex init --agent claude` (or codex, or all; add `--via cli` for no MCP server) wires your agent to vex"
                         );
                     }
                 },
