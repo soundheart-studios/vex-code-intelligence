@@ -20,6 +20,12 @@ fn fs_resolve(root: &Path, dir: &str, written: &str) -> Option<String> {
         .ok()?
         .to_string_lossy()
         .into_owned();
+    // Stored paths are `/`-separated on every platform.
+    let rel = if cfg!(windows) {
+        rel.replace('\\', "/")
+    } else {
+        rel
+    };
     Some(if rel.is_empty() { ".".into() } else { rel })
 }
 

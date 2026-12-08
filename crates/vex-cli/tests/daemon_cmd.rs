@@ -25,7 +25,7 @@ impl Env {
     }
 
     fn root_canonical(&self) -> PathBuf {
-        self.root.canonicalize().unwrap()
+        vex_app::relpath::canonicalize(&self.root).unwrap()
     }
 
     fn vex(&self, args: &[&str]) -> (Option<i32>, Value, String) {
@@ -86,6 +86,7 @@ fn daemon_status_reports_pid_version_watched_projects_and_models() {
     let watched: Vec<String> = serde_json::from_value(doc["watched"].clone()).unwrap();
     assert_eq!(watched, vec![env.root_canonical().display().to_string()]);
     assert!(doc["models"].is_array(), "{doc}");
+    #[cfg(unix)]
     assert!(doc["socket"].as_str().unwrap().ends_with(".sock"));
 
     // Another build or settings sees the daemon without draining it.

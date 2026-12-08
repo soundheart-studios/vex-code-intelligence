@@ -27,6 +27,7 @@ vex-store = { path = "crates/vex-store" }
 vex-test-support = { path = "crates/vex-test-support" }
 serde_json = "1"
 sha2 = "0.10"
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Console"] }
 shlex = "1"
 unicode-ident = "1"
 toml = "0.9"

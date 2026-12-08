@@ -26,7 +26,7 @@ impl Env {
         env.git(&["init", "-q", "-b", "main"]);
         env.git(&["add", "-A"]);
         env.git(&["commit", "-q", "-m", "base"]);
-        let root = env.root.canonicalize().unwrap();
+        let root = vex_app::relpath::canonicalize(&env.root).unwrap();
         Env { root, ..env }
     }
 
@@ -128,8 +128,9 @@ fn install_chains_into_existing_hooks_and_never_overwrites() {
     );
     assert_eq!(text.matches(">>> vex").count(), 1);
     // The script calls this very binary by absolute path.
-    let exe = std::fs::canonicalize(env!("CARGO_BIN_EXE_vex")).unwrap();
-    assert!(text.contains(&exe.display().to_string()), "{text}");
+    let exe =
+        vex_app::relpath::canonicalize(std::path::Path::new(env!("CARGO_BIN_EXE_vex"))).unwrap();
+    assert!(text.contains(&vex_app::hooks::shown(&exe)), "{text}");
     let installed: Vec<String> = doc["hooks"]
         .as_array()
         .unwrap()
@@ -278,10 +279,11 @@ fn a_hook_exits_zero_even_when_vex_fails_or_times_out() {
     env.vex(&["hook", "install"]);
     let script = env.hooks_dir().join("post-merge");
     let text = std::fs::read_to_string(&script).unwrap();
-    let exe = std::fs::canonicalize(env!("CARGO_BIN_EXE_vex")).unwrap();
+    let exe =
+        vex_app::relpath::canonicalize(std::path::Path::new(env!("CARGO_BIN_EXE_vex"))).unwrap();
     std::fs::write(
         &script,
-        text.replace(&exe.display().to_string(), "/nonexistent/vex"),
+        text.replace(&vex_app::hooks::shown(&exe), "/nonexistent/vex"),
     )
     .unwrap();
     let status = Command::new("sh")
@@ -437,9 +439,15 @@ fn a_hook_without_a_final_newline_keeps_its_last_line() {
 fn an_odd_vex_path_survives_the_shell_quoting() {
     let env = Env::new();
     // A directory name with every character double quotes do not protect.
-    let odd = env.home.vex_home().join("odd $HOME \"q\" `x` \\ dir");
+    // (Windows names cannot hold `"` or `\`.)
+    let name = if cfg!(windows) {
+        "odd $HOME `x` dir"
+    } else {
+        "odd $HOME \"q\" `x` \\ dir"
+    };
+    let odd = env.home.vex_home().join(name);
     std::fs::create_dir_all(&odd).unwrap();
-    let vex = odd.join("vex");
+    let vex = odd.join(format!("vex{}", std::env::consts::EXE_SUFFIX));
     std::fs::copy(env!("CARGO_BIN_EXE_vex"), &vex).unwrap();
     let mut c = Command::new(&vex);
     c.args(["--json", "hook", "install"]).current_dir(&env.root);

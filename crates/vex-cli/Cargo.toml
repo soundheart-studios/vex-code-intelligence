@@ -19,6 +19,9 @@ vex-app.workspace = true
 vex-daemon.workspace = true
 vex-mcp.workspace = true
 
+[target.'cfg(windows)'.dependencies]
+windows-sys.workspace = true
+
 [dev-dependencies]
 vex-store.workspace = true
 insta.workspace = true

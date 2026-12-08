@@ -91,10 +91,8 @@ fn models_list_reports_the_embedders_state_and_idle_timer() {
     assert_eq!(m["idle_remaining_s"], Value::Null);
     assert_eq!(m["revision"].as_str().unwrap().len(), 40);
     assert!(
-        m["path"]
-            .as_str()
-            .unwrap()
-            .ends_with("models/bge-small-en-v1.5")
+        std::path::Path::new(m["path"].as_str().unwrap()).ends_with("models/bge-small-en-v1.5"),
+        "{m}"
     );
 
     // With hash vectors chosen, the model is listed but not the active one.

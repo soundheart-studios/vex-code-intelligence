@@ -85,7 +85,6 @@ jobs:
           $script = $script.Replace('Invoke-WebRequest "$base/$name.zip.sha256" -OutFile "$zip.sha256" -UseBasicParsing',
             "Copy-Item dist/$name.zip.sha256 `"`$zip.sha256`"")
           $version = $name -replace '^vex-(.+)-x86_64-pc-windows-msvc$', '$1'
-          if ($version -notmatch '^v') { $version = "v$version" }
           Set-Content install-test.ps1 $script
           ./install-test.ps1 -Version $version -InstallDir $dir
           & "$dir/vex.exe" --version

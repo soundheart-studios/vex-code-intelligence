@@ -168,7 +168,7 @@ fn the_project_is_the_git_toplevel_and_its_remote_is_recorded() {
     assert_eq!(code, Some(0), "{err}");
     assert_eq!(
         Path::new(r["root"].as_str().unwrap()),
-        std::fs::canonicalize(&root).unwrap()
+        vex_app::relpath::canonicalize(&root).unwrap()
     );
     let reg: Value = serde_json::from_slice(
         &std::fs::read(e.vex_home().join("projects/registry.json")).unwrap(),

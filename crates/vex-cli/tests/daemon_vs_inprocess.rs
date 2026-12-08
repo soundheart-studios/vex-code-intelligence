@@ -64,7 +64,7 @@ impl Env {
         git(&root, &["add", "-A"]);
         git(&root, &["commit", "-q", "-m", "base"]);
         let env = Env {
-            root: root.canonicalize().unwrap(),
+            root: vex_app::relpath::canonicalize(&root).unwrap(),
             home,
         };
         let (code, _, err) = env.vex("never", &["init"]);

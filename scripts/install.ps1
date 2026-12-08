@@ -34,7 +34,8 @@ if (-not $Version) {
         -Headers @{ 'User-Agent' = 'vex-installer' }
     $Version = $latest.tag_name
 }
-if ($Version -notmatch '^v\d') {
+# A bare number (0.1.0) means its tag (v0.1.0).
+if ($Version -match '^\d') {
     $Version = "v$Version"
 }
 

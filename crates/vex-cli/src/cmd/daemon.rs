@@ -123,6 +123,34 @@ fn daemon_log(home: &std::path::Path) -> (std::process::Stdio, std::process::Std
     }
 }
 
+/// Windows hands a child every inheritable handle, not only the three it
+/// is given, and this process's stdin, stdout and stderr are inheritable
+/// (it got them from its own parent). Without this the daemon would hold
+/// the caller's pipes open for its whole life: `vex daemon start` run with
+/// captured output would not finish until the daemon exits, and an MCP
+/// client would never see vex's stdout close. The child's own three are
+/// unaffected (std duplicates them as inheritable for it).
+#[cfg(windows)]
+fn keep_std_handles_to_self() {
+    use windows_sys::Win32::Foundation::{
+        HANDLE_FLAG_INHERIT, INVALID_HANDLE_VALUE, SetHandleInformation,
+    };
+    use windows_sys::Win32::System::Console::{
+        GetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE,
+    };
+    for which in [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE] {
+        // SAFETY: GetStdHandle takes a constant; SetHandleInformation only
+        // changes a flag of a handle this process owns, and tolerates a
+        // null or invalid one by failing, which is ignored.
+        unsafe {
+            let handle = GetStdHandle(which);
+            if !handle.is_null() && handle != INVALID_HANDLE_VALUE {
+                SetHandleInformation(handle, HANDLE_FLAG_INHERIT, 0);
+            }
+        }
+    }
+}
+
 /// Windows: no console window, its own process group (a Ctrl+C in the
 /// starting terminal does not reach it), and out of the caller's job when
 /// the job allows it, so closing the agent that started it does not kill
@@ -139,6 +167,7 @@ fn detach_windows(
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
     let flags = CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW;
+    keep_std_handles_to_self();
     let command = |flags: u32| {
         let mut c = std::process::Command::new(exe);
         c.args(["daemon", "run"])

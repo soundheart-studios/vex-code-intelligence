@@ -41,7 +41,7 @@ impl Env {
             &manifest.join("../vex-app/tests/fixtures/graph/overlay"),
             &root,
         );
-        let root = root.canonicalize().unwrap();
+        let root = vex_app::relpath::canonicalize(&root).unwrap();
         let env = Env { home, root };
         env.git(&["init", "-q", "-b", "main"]);
         env.git(&["add", "-A"]);

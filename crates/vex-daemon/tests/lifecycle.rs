@@ -161,6 +161,8 @@ fn a_stale_socket_from_a_killed_daemon_is_detected_and_replaced() {
     first.kill().unwrap();
     first.wait().unwrap();
     // SIGKILL runs no cleanup: the socket file and daemon.json remain.
+    // (A pipe goes with the process that held it; only daemon.json stays.)
+    #[cfg(unix)]
     assert!(vex_daemon::server::endpoint_exists(home.socket()));
     assert!(home.vex_home().join("daemon.json").exists());
     assert!(matches!(

@@ -2377,6 +2377,7 @@ dependencies = [
  "vex-mcp",
  "vex-store",
  "vex-test-support",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

@@ -182,6 +182,10 @@ fn assert_clean(failures: Vec<String>) {
 }
 
 #[test]
+#[cfg_attr(
+    windows,
+    ignore = "the fixture has a file named \" \", which Windows cannot create"
+)]
 fn working_tree_and_base_changes_equal_cortex() {
     let p = project();
     assert_clean(check(&fixture()["cases"], "cases", |base, depth| {
@@ -203,6 +207,10 @@ fn hunk_headers_parse_like_cortex_regex() {
 }
 
 #[test]
+#[cfg_attr(
+    windows,
+    ignore = "the fixture has a file named \" \", which Windows cannot create"
+)]
 fn tampered_edges_merge_and_rank_like_cortex() {
     // The oracle's tamper steps: shared SQL, then each step's cases.
     let p = project();
@@ -226,6 +234,10 @@ fn tampered_edges_merge_and_rank_like_cortex() {
 }
 
 #[test]
+#[cfg_attr(
+    windows,
+    ignore = "the fixture has a file named \" \", which Windows cannot create"
+)]
 fn staged_changes_equal_cortex_on_a_staged_only_checkout() {
     let p = project();
     let before = std::fs::read(p.root.join(".git/index")).unwrap();

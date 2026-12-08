@@ -67,7 +67,7 @@ impl Env {
         git(&root, &["init", "-q", "-b", "main"]);
         git(&root, &["add", "-A"]);
         git(&root, &["commit", "-q", "-m", "base"]);
-        let root = root.canonicalize().unwrap();
+        let root = vex_app::relpath::canonicalize(&root).unwrap();
         let env = Env { home, root };
         let (code, out) = env.run(&env.root, &["init"]);
         assert_eq!(code, 0, "vex init: {out}");
@@ -144,9 +144,13 @@ fn redact_value(text: &str, key: &str) -> String {
 }
 
 fn redact(out: &str, root: &Path) -> String {
+    let shown = root.display().to_string();
+    // In JSON the root is escaped (Windows' `\` doubles).
+    let escaped = serde_json::to_string(&shown).unwrap();
     let text = out
         .trim_end()
-        .replace(&root.display().to_string(), "<ROOT>");
+        .replace(&escaped[1..escaped.len() - 1], "<ROOT>")
+        .replace(&shown, "<ROOT>");
     [
         "index_version",
         "index_age_s",
@@ -242,7 +246,7 @@ fn a_project_without_an_index_still_answers_in_json() {
     let bare = e.home.vex_home().join("bare");
     std::fs::create_dir_all(&bare).unwrap();
     git(&bare, &["init", "-q", "-b", "main"]);
-    let bare = bare.canonicalize().unwrap();
+    let bare = vex_app::relpath::canonicalize(&bare).unwrap();
     for args in QUERIES {
         let name = format!("no_index_{}", args[0]);
         let mut full = vec!["--json"];

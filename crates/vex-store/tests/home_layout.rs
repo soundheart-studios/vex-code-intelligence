@@ -27,6 +27,7 @@ fn without_an_override_it_is_dot_vex_in_the_user_home() {
 }
 
 #[test]
+#[cfg(unix)]
 fn first_run_creates_the_home_and_subdirs_owner_only() {
     let t = TestHome::new();
     let root = t.vex_home().join("fresh");

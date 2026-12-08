@@ -102,10 +102,19 @@ fn locate(root: &Path) -> Result<(PathBuf, Option<&'static str>, Option<String>)
     Ok((dir, custom.then_some("core.hooksPath"), None))
 }
 
+/// The path as the hook's sh reads it: as is, or on Windows with `/`
+/// separators (Git for Windows' sh takes `C:/x/vex.exe`).
+pub fn shown(path: &Path) -> String {
+    #[cfg(not(windows))]
+    return path.display().to_string();
+    #[cfg(windows)]
+    return path.display().to_string().replace('\\', "/");
+}
+
 /// `"..."` for sh, escaping what double quotes do not protect.
 fn sh_quote(path: &Path) -> String {
     let mut s = String::from("\"");
-    for c in path.display().to_string().chars() {
+    for c in shown(path).chars() {
         if matches!(c, '"' | '\\' | '$' | '`') {
             s.push('\\');
         }

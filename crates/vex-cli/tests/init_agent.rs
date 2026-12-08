@@ -37,7 +37,7 @@ impl Env {
                 .success();
             assert!(ok, "git {args:?}");
         }
-        let root = root.canonicalize().unwrap();
+        let root = vex_app::relpath::canonicalize(&root).unwrap();
         Env { home, root }
     }
 
