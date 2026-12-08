@@ -38,7 +38,17 @@ pub fn build_tree(root: &Path) {
                 "ROOT_PARENT" => root.parent().unwrap().to_path_buf(),
                 t => PathBuf::from(t),
             };
+            #[cfg(unix)]
             std::os::unix::fs::symlink(target, link).unwrap();
+            #[cfg(windows)]
+            {
+                let dir = link.parent().unwrap().join(&target).is_dir();
+                if dir {
+                    std::os::windows::fs::symlink_dir(target, link).unwrap();
+                } else {
+                    std::os::windows::fs::symlink_file(target, link).unwrap();
+                }
+            }
         }
     }
 }

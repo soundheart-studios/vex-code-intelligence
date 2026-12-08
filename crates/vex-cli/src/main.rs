@@ -679,7 +679,7 @@ fn run_cli(cli: Cli) -> i32 {
                     cli.json,
                     |_| {
                         let exe = std::env::current_exe()
-                            .and_then(std::fs::canonicalize)
+                            .and_then(|e| vex_app::relpath::canonicalize(&e))
                             .map_err(|e| vex_app::project::ProjectError::Store(e.to_string()))?;
                         vex_app::hooks::install(&start, &exe, pre_commit)
                     },

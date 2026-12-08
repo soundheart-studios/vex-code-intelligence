@@ -40,6 +40,7 @@ fn hook(repo: &Path) -> String {
     std::fs::read_to_string(repo.join(".git/hooks/pre-commit")).unwrap_or_default()
 }
 
+#[cfg(unix)]
 #[test]
 fn the_installer_exists_and_is_executable() {
     use std::os::unix::fs::PermissionsExt;
@@ -75,7 +76,6 @@ fn the_installer_names_every_guard() {
 
 #[test]
 fn install_creates_an_executable_hook_running_the_guards() {
-    use std::os::unix::fs::PermissionsExt;
     let h = TestHome::new();
     let r = repo(&h);
     run(&r, &[]);
@@ -84,11 +84,15 @@ fn install_creates_an_executable_hook_running_the_guards() {
         text.starts_with("#!/bin/sh\n") && text.contains("cargo xtask guards"),
         "{text}"
     );
-    let mode = std::fs::metadata(r.join(".git/hooks/pre-commit"))
-        .unwrap()
-        .permissions()
-        .mode();
-    assert!(mode & 0o111 != 0);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(r.join(".git/hooks/pre-commit"))
+            .unwrap()
+            .permissions()
+            .mode();
+        assert!(mode & 0o111 != 0);
+    }
 }
 
 #[test]

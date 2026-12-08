@@ -180,11 +180,7 @@ pub fn scan(root: &Path, already_indexed: &HashSet<String>) -> Report {
     let mut subs: Vec<(String, DirStat)> = Vec::new();
     let mut total = 0u64;
     for p in &walked.files {
-        let rel = p
-            .strip_prefix(root)
-            .unwrap_or(p)
-            .to_string_lossy()
-            .into_owned();
+        let rel = crate::relpath::to_string(p.strip_prefix(root).unwrap_or(p));
         if let Some(parent) = p.parent() {
             scanned_dirs.insert(parent.to_path_buf());
         }

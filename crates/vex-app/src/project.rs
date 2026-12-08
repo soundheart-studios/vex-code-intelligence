@@ -145,7 +145,7 @@ fn git(dir: &Path, args: &[&str]) -> Option<String> {
 
 /// The project root for `start`: its git toplevel, else itself.
 pub fn project_root(start: &Path) -> Result<PathBuf, ProjectError> {
-    let canon = std::fs::canonicalize(start).map_err(|e| ProjectError::BadPath {
+    let canon = crate::relpath::canonicalize(start).map_err(|e| ProjectError::BadPath {
         path: start.to_path_buf(),
         error: e.to_string(),
     })?;
@@ -158,10 +158,12 @@ pub fn project_root(start: &Path) -> Result<PathBuf, ProjectError> {
             .unwrap_or(canon.clone())
     };
     match git(&dir, &["rev-parse", "--show-toplevel"]) {
-        Some(top) => std::fs::canonicalize(&top).map_err(|e| ProjectError::BadPath {
-            path: PathBuf::from(top),
-            error: e.to_string(),
-        }),
+        Some(top) => {
+            crate::relpath::canonicalize(Path::new(&top)).map_err(|e| ProjectError::BadPath {
+                path: PathBuf::from(top),
+                error: e.to_string(),
+            })
+        }
         None => Ok(dir),
     }
 }

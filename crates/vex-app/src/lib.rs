@@ -20,6 +20,7 @@ pub mod project;
 pub mod pyjson;
 mod pyprintable;
 pub mod recovery;
+pub mod relpath;
 pub mod search;
 pub mod selector;
 pub mod symbols;

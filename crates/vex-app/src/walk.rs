@@ -219,11 +219,7 @@ pub fn walk(root: &Path) -> Walk {
                 .file_name()
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_default();
-            let rel = e
-                .strip_prefix(root)
-                .unwrap_or(&e)
-                .to_string_lossy()
-                .into_owned();
+            let rel = crate::relpath::to_string(e.strip_prefix(root).unwrap_or(&e));
             if meta.is_dir() {
                 // Cortex's _HARDCODED_DIRS is the union with _CACHE_DIRS.
                 if never_indexed_dir(&name) {

@@ -201,10 +201,7 @@ fn read_head(path: &Path) -> Option<Vec<u8>> {
 }
 
 fn rel_of(root: &Path, p: &Path) -> String {
-    p.strip_prefix(root)
-        .unwrap_or(p)
-        .to_string_lossy()
-        .into_owned()
+    crate::relpath::to_string(p.strip_prefix(root).unwrap_or(p))
 }
 
 /// Cortex `merkle.workspace_signature`: path, size and mtime_ns of every
@@ -231,7 +228,7 @@ pub fn workspace_signature(root: &Path, paths: &[PathBuf]) -> String {
             .ok()
             .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
             .map_or(0, |d| d.as_nanos() as i128);
-        h.update(rel.to_string_lossy().as_bytes());
+        h.update(crate::relpath::to_string(rel).as_bytes());
         h.update(b"\0");
         h.update(meta.len().to_string().as_bytes());
         h.update(b":");

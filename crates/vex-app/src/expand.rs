@@ -135,7 +135,7 @@ pub(crate) fn detail_refusal(detail: &str) -> Option<Refusal> {
 /// `Path.resolve()` (non-strict): symlinks followed where the path exists,
 /// `..` folded lexically where it does not.
 pub(crate) fn py_resolve(path: &Path) -> PathBuf {
-    if let Ok(p) = path.canonicalize() {
+    if let Ok(p) = crate::relpath::canonicalize(path) {
         return p;
     }
     let mut out = PathBuf::new();
@@ -153,7 +153,7 @@ pub(crate) fn py_resolve(path: &Path) -> PathBuf {
     let mut base = out.as_path();
     while let Some(parent) = base.parent() {
         rest.push(base.file_name().unwrap_or_default().to_owned());
-        if let Ok(p) = parent.canonicalize() {
+        if let Ok(p) = crate::relpath::canonicalize(parent) {
             return rest.iter().rev().fold(p, |acc, part| acc.join(part));
         }
         base = parent;

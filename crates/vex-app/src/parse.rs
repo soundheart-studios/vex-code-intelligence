@@ -79,17 +79,13 @@ impl ParseOutput {
 /// script in `dir` (relative to `root`): Cortex's `(path.parent /
 /// raw).resolve().relative_to(root.resolve())`, kept only when it exists.
 pub fn source_resolver(root: &Path) -> impl Fn(&str, &str) -> Option<String> + use<> {
-    let canon_root = std::fs::canonicalize(root).ok();
+    let canon_root = crate::relpath::canonicalize(root).ok();
     let given = root.to_path_buf();
     move |dir, written| {
         let root = canon_root.as_ref()?;
         // An absolute `written` replaces the base, as with Python's `/`.
-        let resolved = std::fs::canonicalize(given.join(dir).join(written)).ok()?;
-        let rel = resolved
-            .strip_prefix(root)
-            .ok()?
-            .to_string_lossy()
-            .into_owned();
+        let resolved = crate::relpath::canonicalize(&given.join(dir).join(written)).ok()?;
+        let rel = crate::relpath::to_string(resolved.strip_prefix(root).ok()?);
         Some(if rel.is_empty() { ".".to_string() } else { rel })
     }
 }
@@ -99,14 +95,12 @@ pub fn source_resolver(root: &Path) -> impl Fn(&str, &str) -> Option<String> + u
 pub fn parse(root: &Path, file: &Path) -> Result<ParseOutput, ParseError> {
     let abs = |p: &Path| std::path::absolute(p).unwrap_or_else(|_| p.to_path_buf());
     let (root_abs, file_abs) = (abs(root), abs(file));
-    let rel = file_abs
-        .strip_prefix(&root_abs)
-        .map_err(|_| ParseError::OutsideRoot {
+    let rel = crate::relpath::to_string(file_abs.strip_prefix(&root_abs).map_err(|_| {
+        ParseError::OutsideRoot {
             file: file_abs.clone(),
             root: root_abs.clone(),
-        })?
-        .to_string_lossy()
-        .into_owned();
+        }
+    })?);
     let bytes = std::fs::read(&file_abs).map_err(|e| ParseError::Unreadable {
         file: file_abs.clone(),
         error: e.to_string(),

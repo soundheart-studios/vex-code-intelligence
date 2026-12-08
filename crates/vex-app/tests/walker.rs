@@ -14,12 +14,7 @@ fn rel_list(home: &TestHome) -> (Vec<String>, Vec<String>, std::path::PathBuf) {
     let files = w
         .files
         .iter()
-        .map(|p| {
-            p.strip_prefix(&root)
-                .unwrap()
-                .to_string_lossy()
-                .into_owned()
-        })
+        .map(|p| vex_app::relpath::to_string(p.strip_prefix(&root).unwrap()))
         .collect();
     (files, w.skipped_caches, root)
 }
@@ -58,6 +53,7 @@ fn symlinks_are_never_followed() {
     );
 }
 
+#[cfg(unix)]
 #[test]
 fn symlinked_files_and_directories_are_not_returned() {
     // No loops here, so a walker that followed links would fail at once
@@ -74,12 +70,7 @@ fn symlinked_files_and_directories_are_not_returned() {
     let files: Vec<String> = walk(&root)
         .files
         .iter()
-        .map(|p| {
-            p.strip_prefix(&root)
-                .unwrap()
-                .to_string_lossy()
-                .into_owned()
-        })
+        .map(|p| vex_app::relpath::to_string(p.strip_prefix(&root).unwrap()))
         .collect();
     assert_eq!(files, ["real.py"]);
 }
@@ -93,12 +84,7 @@ fn a_vexignore_glob_excludes_like_cortexignore() {
     let files: Vec<String> = walk(&root)
         .files
         .iter()
-        .map(|p| {
-            p.strip_prefix(&root)
-                .unwrap()
-                .to_string_lossy()
-                .into_owned()
-        })
+        .map(|p| vex_app::relpath::to_string(p.strip_prefix(&root).unwrap()))
         .collect();
     assert!(
         !files
@@ -179,12 +165,7 @@ fn agent_folders_and_tool_caches_are_not_indexed_but_project_dotfolders_are() {
     let files: Vec<String> = walk(&root)
         .files
         .iter()
-        .map(|p| {
-            p.strip_prefix(&root)
-                .unwrap()
-                .to_string_lossy()
-                .into_owned()
-        })
+        .map(|p| vex_app::relpath::to_string(p.strip_prefix(&root).unwrap()))
         .collect();
     for kept in [
         "src/app.py",

@@ -124,7 +124,7 @@ fn daemon_status_reports_pid_version_watched_projects_and_models() {
     assert_eq!(doc["stopped"], true);
     let (_, doc, _) = env.vex(&["--json", "daemon", "status"]);
     assert_eq!(doc["running"], false, "{doc}");
-    assert!(!env.home.socket().exists());
+    assert!(!vex_daemon::server::endpoint_exists(env.home.socket()));
     // Stopping again is not an error.
     let (code, doc, _) = env.vex(&["--json", "daemon", "stop"]);
     assert_eq!(code, Some(0));

@@ -1,4 +1,5 @@
-//! The daemon server: one per VEX_HOME, on an owner-only unix socket.
+//! The daemon server: one per VEX_HOME, on an owner-only unix socket (a
+//! local-only named pipe on Windows, see `pipe`).
 //!
 //! Single instance comes from an exclusive lock on `daemon.lock`: the
 //! kernel drops it when the holder dies, so a SIGKILLed daemon never wedges
@@ -13,7 +14,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
-use tokio::net::{UnixListener, UnixStream};
+#[cfg(windows)]
+use tokio::net::windows::named_pipe::NamedPipeServer as Stream;
+#[cfg(unix)]
+use tokio::net::{UnixListener, UnixStream as Stream};
 use tokio::sync::watch;
 
 /// The held daemon.lock, released (by the kernel, too) when dropped.
@@ -48,15 +52,22 @@ pub struct Config {
 }
 
 /// macOS caps a unix socket path at 104 bytes including the terminator.
+#[cfg(unix)]
 const MAX_SOCKET_PATH: usize = 100;
 
 /// The daemon socket for a VEX_HOME: VEX_SOCKET if set, else
 /// VEX_HOME/vex.sock, else (a home too deep for the OS limit) a /tmp name
-/// derived from the home, the same for every vex version.
+/// derived from the home, the same for every vex version. On Windows, a
+/// named pipe derived from the home the same way.
 pub fn default_socket(home: &Path) -> PathBuf {
     if let Some(s) = std::env::var_os("VEX_SOCKET").filter(|s| !s.is_empty()) {
         return PathBuf::from(s);
     }
+    platform_socket(home)
+}
+
+#[cfg(unix)]
+fn platform_socket(home: &Path) -> PathBuf {
     let socket = home.join("vex.sock");
     if socket.as_os_str().len() <= MAX_SOCKET_PATH {
         return socket;
@@ -65,6 +76,11 @@ pub fn default_socket(home: &Path) -> PathBuf {
     let digest = Sha256::digest(home.as_os_str().as_encoded_bytes());
     let hex: String = digest[..8].iter().map(|b| format!("{b:02x}")).collect();
     PathBuf::from(format!("/tmp/vex-{hex}.sock"))
+}
+
+#[cfg(windows)]
+fn platform_socket(home: &Path) -> PathBuf {
+    crate::pipe::default_pipe(home)
 }
 
 impl Config {
@@ -155,6 +171,22 @@ fn owner_only(path: &Path) -> std::io::Result<()> {
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))
 }
 
+/// On Windows a file under the user's profile already inherits an
+/// owner-only ACL, as VEX_HOME's other files do.
+#[cfg(windows)]
+fn owner_only(_path: &Path) -> std::io::Result<()> {
+    Ok(())
+}
+
+/// Whether the daemon endpoint is still there: the socket file, or on
+/// Windows the pipe (looked up by name, never connected to).
+pub fn endpoint_exists(socket: &Path) -> bool {
+    #[cfg(unix)]
+    return socket.exists();
+    #[cfg(windows)]
+    return crate::pipe::exists(socket);
+}
+
 /// daemon.json, written atomically and owner-only.
 fn write_info(cfg: &Config, started_at: f64) -> std::io::Result<()> {
     let info = json!({
@@ -210,6 +242,7 @@ pub fn run(cfg: Config, handler: Arc<dyn Handler>) -> Result<Exit, StartError> {
         }
     };
     // We hold the lock, so no live daemon owns a socket still on disk.
+    #[cfg(unix)]
     match std::fs::remove_file(&cfg.socket) {
         Ok(()) => {}
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
@@ -227,8 +260,12 @@ pub fn run(cfg: Config, handler: Arc<dyn Handler>) -> Result<Exit, StartError> {
 }
 
 async fn serve(cfg: Config, handler: Arc<dyn Handler>) -> Result<Exit, StartError> {
-    let listener = UnixListener::bind(&cfg.socket)?;
+    #[cfg(unix)]
+    let mut listener = UnixListener::bind(&cfg.socket)?;
+    #[cfg(unix)]
     owner_only(&cfg.socket)?;
+    #[cfg(windows)]
+    let mut listener = crate::pipe::Listener::bind(&cfg.socket)?;
     let started_at = now_secs();
     write_info(&cfg, started_at)?;
     let (stop, mut stopped) = watch::channel(None);
@@ -246,8 +283,8 @@ async fn serve(cfg: Config, handler: Arc<dyn Handler>) -> Result<Exit, StartErro
     let tick = Duration::from_millis(200);
     let exit = loop {
         tokio::select! {
-            accepted = listener.accept() => {
-                if let Ok((stream, _)) = accepted {
+            accepted = accept(&mut listener) => {
+                if let Ok(stream) = accepted {
                     last_activity = Instant::now();
                     shared.open.fetch_add(1, Ordering::SeqCst);
                     let s = Arc::clone(&shared);
@@ -276,6 +313,7 @@ async fn serve(cfg: Config, handler: Arc<dyn Handler>) -> Result<Exit, StartErro
     };
     // Drain: no new connections; open ones finish the request in hand.
     drop(listener);
+    #[cfg(unix)]
     let _ = std::fs::remove_file(&shared.cfg.socket);
     let drained = async { while connections.join_next().await.is_some() {} };
     let _ = tokio::time::timeout(Duration::from_secs(30), drained).await;
@@ -283,7 +321,17 @@ async fn serve(cfg: Config, handler: Arc<dyn Handler>) -> Result<Exit, StartErro
     Ok(exit)
 }
 
-async fn connection(mut stream: UnixStream, shared: &Shared) {
+#[cfg(unix)]
+async fn accept(listener: &mut UnixListener) -> std::io::Result<Stream> {
+    listener.accept().await.map(|(stream, _)| stream)
+}
+
+#[cfg(windows)]
+async fn accept(listener: &mut crate::pipe::Listener) -> std::io::Result<Stream> {
+    listener.accept().await
+}
+
+async fn connection(mut stream: Stream, shared: &Shared) {
     let mut stopped = shared.stop.subscribe();
     let hello = tokio::time::timeout(
         Duration::from_secs(5),

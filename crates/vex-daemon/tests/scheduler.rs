@@ -196,7 +196,7 @@ fn the_daemon_exits_after_the_configured_idle_period() {
         waited >= Duration::from_millis(300) && waited < Duration::from_secs(5),
         "idle exit after {waited:?}"
     );
-    assert!(!socket.exists());
+    assert!(!vex_daemon::server::endpoint_exists(&socket));
 }
 
 /// Hold the project's write lock (as another writer would) for `hold`.

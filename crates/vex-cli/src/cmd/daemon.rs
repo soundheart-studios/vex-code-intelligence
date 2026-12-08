@@ -81,6 +81,7 @@ fn idle_exit() -> Duration {
 /// Start a daemon in the background and return at once: re-run this binary
 /// as `vex daemon run` in its own process group, output to the daemon log.
 pub fn detach() -> i32 {
+    #[cfg(unix)]
     use std::os::unix::process::CommandExt;
     let Some(home) = vex_app::home() else {
         return crate::exit::RUNTIME;
@@ -89,28 +90,74 @@ pub fn detach() -> i32 {
         Ok(e) => e,
         Err(_) => return crate::exit::RUNTIME,
     };
-    let logs = home.join("logs");
-    let _ = std::fs::create_dir_all(&logs);
-    let log = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(logs.join("daemon.log"));
-    let (out, err) = match log.and_then(|f| Ok((f.try_clone()?, f))) {
-        Ok((a, b)) => (std::process::Stdio::from(a), std::process::Stdio::from(b)),
-        Err(_) => (std::process::Stdio::null(), std::process::Stdio::null()),
-    };
+    let (out, err) = daemon_log(&home);
     // Run from VEX_HOME, not from wherever the first client happened to be.
-    match std::process::Command::new(exe)
+    #[cfg(unix)]
+    let spawned = std::process::Command::new(exe)
         .args(["daemon", "run"])
         .current_dir(&home)
         .stdin(std::process::Stdio::null())
         .stdout(out)
         .stderr(err)
         .process_group(0)
-        .spawn()
-    {
+        .spawn();
+    #[cfg(windows)]
+    let spawned = detach_windows(&exe, &home, out, err);
+    match spawned {
         Ok(_) => crate::exit::OK,
         Err(_) => crate::exit::RUNTIME,
+    }
+}
+
+/// The daemon's stdout and stderr: VEX_HOME/logs/daemon.log, else nowhere.
+fn daemon_log(home: &std::path::Path) -> (std::process::Stdio, std::process::Stdio) {
+    let logs = home.join("logs");
+    let _ = std::fs::create_dir_all(&logs);
+    let log = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(logs.join("daemon.log"));
+    match log.and_then(|f| Ok((f.try_clone()?, f))) {
+        Ok((a, b)) => (std::process::Stdio::from(a), std::process::Stdio::from(b)),
+        Err(_) => (std::process::Stdio::null(), std::process::Stdio::null()),
+    }
+}
+
+/// Windows: no console window, its own process group (a Ctrl+C in the
+/// starting terminal does not reach it), and out of the caller's job when
+/// the job allows it, so closing the agent that started it does not kill
+/// it. A job that forbids breaking away still gets a daemon, tied to it.
+#[cfg(windows)]
+fn detach_windows(
+    exe: &std::path::Path,
+    home: &std::path::Path,
+    out: std::process::Stdio,
+    err: std::process::Stdio,
+) -> std::io::Result<std::process::Child> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
+    let flags = CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW;
+    let command = |flags: u32| {
+        let mut c = std::process::Command::new(exe);
+        c.args(["daemon", "run"])
+            .current_dir(home)
+            .stdin(std::process::Stdio::null())
+            .creation_flags(flags);
+        c
+    };
+    match command(flags | CREATE_BREAKAWAY_FROM_JOB)
+        .stdout(out)
+        .stderr(err)
+        .spawn()
+    {
+        Ok(child) => Ok(child),
+        Err(_) => {
+            // The first attempt consumed the log handles: open them again.
+            let (out, err) = daemon_log(home);
+            command(flags).stdout(out).stderr(err).spawn()
+        }
     }
 }
 
@@ -286,7 +333,7 @@ fn stop_daemon(home: &std::path::Path) -> bool {
     };
     let _ = conn.request(&Request::Shutdown);
     wait_for(Duration::from_secs(10), || {
-        !socket.exists() && server::read_info(home).is_none()
+        !server::endpoint_exists(&socket) && server::read_info(home).is_none()
     });
     true
 }

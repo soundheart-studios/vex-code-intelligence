@@ -15,6 +15,7 @@ pub mod jsonschema;
 static SEQ: AtomicUsize = AtomicUsize::new(0);
 
 /// macOS caps a Unix socket path at 104 bytes including the terminator.
+#[cfg(not(windows))]
 const MAX_SOCKET_PATH: usize = 100;
 
 /// A private VEX_HOME for one test, removed when dropped.
@@ -50,7 +51,16 @@ impl TestHome {
         );
         let root = std::env::temp_dir().join(&name);
         std::fs::create_dir_all(&root).expect("create test VEX_HOME");
+        #[cfg(windows)]
+        let socket = {
+            // Windows: a named pipe, unique to this home like the root.
+            let mut h = DefaultHasher::new();
+            root.hash(&mut h);
+            PathBuf::from(format!(r"\\.\pipe\vex-test-{:016x}", h.finish()))
+        };
+        #[cfg(not(windows))]
         let mut socket = root.join("vex.sock");
+        #[cfg(not(windows))]
         if socket.as_os_str().len() > MAX_SOCKET_PATH {
             // Deep temp dirs (macOS /var/folders/...) overflow the limit; a
             // short /tmp name derived from the unique root stays unique.
@@ -81,6 +91,7 @@ impl Default for TestHome {
 impl Drop for TestHome {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.root);
+        #[cfg(not(windows))]
         let _ = std::fs::remove_file(&self.socket);
     }
 }

@@ -244,7 +244,7 @@ fn search(matcher: &grep_regex::RegexMatcher, target: &Path, cap: u64, context: 
 fn rel(fp: &str, root: &Path) -> String {
     match py_resolve(Path::new(fp)).strip_prefix(root) {
         Ok(p) if p.as_os_str().is_empty() => ".".into(),
-        Ok(p) => p.to_string_lossy().into_owned(),
+        Ok(p) => crate::relpath::to_string(p),
         Err(_) => fp.to_string(),
     }
 }

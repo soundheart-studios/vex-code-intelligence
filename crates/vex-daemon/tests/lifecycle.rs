@@ -146,7 +146,10 @@ fn two_concurrent_starts_yield_exactly_one_daemon() {
     for child in [&mut a, &mut b] {
         let _ = child.wait();
     }
-    assert!(!home.socket().exists(), "shutdown left the socket behind");
+    assert!(
+        !vex_daemon::server::endpoint_exists(home.socket()),
+        "shutdown left the socket behind"
+    );
     assert!(!home.vex_home().join("daemon.json").exists());
 }
 
@@ -158,7 +161,7 @@ fn a_stale_socket_from_a_killed_daemon_is_detected_and_replaced() {
     first.kill().unwrap();
     first.wait().unwrap();
     // SIGKILL runs no cleanup: the socket file and daemon.json remain.
-    assert!(home.socket().exists());
+    assert!(vex_daemon::server::endpoint_exists(home.socket()));
     assert!(home.vex_home().join("daemon.json").exists());
     assert!(matches!(
         client::connect(home.socket(), VERSION),
@@ -229,7 +232,7 @@ fn a_client_of_another_version_triggers_drain_and_restart() {
     );
     drop((conn, idle));
     assert!(matches!(exit, Exit::Restart));
-    assert!(!socket.exists());
+    assert!(!vex_daemon::server::endpoint_exists(&socket));
     assert!(!home.vex_home().join("daemon.json").exists());
 
     // The lock is free: a daemon of the new version can start at once.
