@@ -274,6 +274,7 @@ fn a_missing_home_or_root_still_answers_in_json() {
             .current_dir(&e.root)
             .env_remove("VEX_HOME")
             .env_remove("HOME")
+            .env_remove("USERPROFILE")
             .output()
             .unwrap();
         let stdout = String::from_utf8(out.stdout).unwrap();

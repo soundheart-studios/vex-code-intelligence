@@ -23,10 +23,27 @@ pub fn resolve(override_: Option<&OsStr>, user_home: Option<&Path>) -> Option<Pa
     }
 }
 
-/// VEX_HOME for this process, from `VEX_HOME` or `$HOME`.
+/// VEX_HOME for this process, from `VEX_HOME` or `$HOME` (on Windows
+/// `%USERPROFILE%`, which every shell sets, then `HOME`).
 pub fn from_env() -> Option<PathBuf> {
-    let home = std::env::var_os("HOME").map(PathBuf::from);
-    resolve(std::env::var_os("VEX_HOME").as_deref(), home.as_deref())
+    resolve(
+        std::env::var_os("VEX_HOME").as_deref(),
+        user_home().as_deref(),
+    )
+}
+
+#[cfg(not(windows))]
+fn user_home() -> Option<PathBuf> {
+    std::env::var_os("HOME").map(PathBuf::from)
+}
+
+/// PowerShell and cmd do not set HOME; Git Bash does, to the same folder.
+#[cfg(windows)]
+fn user_home() -> Option<PathBuf> {
+    std::env::var_os("USERPROFILE")
+        .filter(|h| !h.is_empty())
+        .or_else(|| std::env::var_os("HOME"))
+        .map(PathBuf::from)
 }
 
 /// Create VEX_HOME and its subdirectories (0700) where missing.

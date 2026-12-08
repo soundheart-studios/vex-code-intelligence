@@ -11,13 +11,14 @@ extraction, the call graph and search results are checked byte for byte on every
 
 ## Install
 
-**Platforms:** macOS and Linux (arm64 and x64). Windows support is coming in a future release.
+**Platforms:** macOS on Apple silicon, Linux (x64 and arm64, glibc 2.39+, e.g. Ubuntu 24.04,
+Debian 13, Fedora 40), and Windows 10 (1903+) or 11 on x64. Intel Macs build from source only.
 
 ### Prebuilt binary
 
 Download the archive for your platform from
-[Releases](https://github.com/soundheart-studios/vex-code-intelligence/releases)
-(macOS and Linux, arm64 and x64), then put `vex` on your `PATH`:
+[Releases](https://github.com/soundheart-studios/vex-code-intelligence/releases), then put
+`vex` on your `PATH`:
 
 ```sh
 tar -xzf vex-v0.1.0-aarch64-apple-darwin.tar.gz        # use your version and platform
@@ -28,10 +29,33 @@ vex --version
 
 Each archive has a `.sha256` file next to it for checking the download.
 
+### Windows
+
+In PowerShell:
+
+```powershell
+irm https://github.com/soundheart-studios/vex-code-intelligence/releases/latest/download/install.ps1 | iex
+```
+
+It downloads the release zip, checks its SHA-256, installs `vex.exe` to
+`%LOCALAPPDATA%\Programs\vex` and adds that folder to your user `PATH` (no administrator rights).
+Re-run it to upgrade. With [Scoop](https://scoop.sh):
+
+```powershell
+scoop install https://github.com/soundheart-studios/vex-code-intelligence/releases/latest/download/vex.json
+```
+
+Or unzip `vex-<version>-x86_64-pc-windows-msvc.zip` from the release yourself. `vex.exe` needs the
+Microsoft Visual C++ runtime, which most machines already have; if `vex` does not start, install it
+with `winget install Microsoft.VCRedist.2015+.x64`. The binary is not code-signed yet, so a browser
+download may show a SmartScreen warning; the installers above do not. vex keeps its data in
+`%USERPROFILE%\.vex` (override with `VEX_HOME`); its git hooks run under Git for Windows.
+
 ### From source
 
-**Requirements:** macOS or Linux, Rust 1.85+ (edition 2024; install via [rustup](https://rustup.rs)),
-a C compiler (Xcode Command Line Tools on macOS, `build-essential` on Debian/Ubuntu), `git`, and
+**Requirements:** macOS, Linux or Windows, Rust 1.85+ (edition 2024; install via [rustup](https://rustup.rs)),
+a C compiler (Xcode Command Line Tools on macOS, `build-essential` on Debian/Ubuntu, Visual Studio
+Build Tools with the C++ workload on Windows), `git`, and
 network access for the first build (it downloads a statically linked ONNX Runtime).
 
 ```sh
@@ -116,12 +140,16 @@ scripts/link-golden.sh               # link the golden data set (not public), pi
 scripts/install-git-hooks.sh         # structural-guard pre-commit hook
 ```
 
-CI runs fmt, clippy (`-D warnings`), the test suite and the release-profile check on macOS and
-Linux, plus a separate parity workflow.
+CI runs fmt, clippy (`-D warnings`), the test suite and the release-profile check on macOS,
+Linux and Windows, plus a separate parity workflow. To check the Windows build from a Mac, install
+[`cargo-xwin`](https://github.com/rust-cross/cargo-xwin) and LLVM (`brew install llvm`), then run
+`cargo xwin check --workspace --all-targets --target x86_64-pc-windows-msvc` with rustup's
+toolchain.
 
 **Releasing:** push a version tag (`git tag v0.1.0 && git push origin v0.1.0`). The `release`
-workflow builds every target, checks ONNX Runtime is linked statically, and publishes the archives
-with checksums and license files to a GitHub release. Run it by hand from the Actions tab to get
+workflow builds every target, checks ONNX Runtime is linked statically, tests the Windows install
+script against the fresh zip, and publishes the archives with checksums and license files, plus
+`install.ps1` and the Scoop manifest `vex.json`, to a GitHub release. Run it by hand from the Actions tab to get
 the archives as build artifacts without publishing.
 
 ## Not done yet
@@ -129,10 +157,9 @@ the archives as build artifacts without publishing.
 - **Hardening & housekeeping** — `vex gc`, `vex config get/set`, a full `vex doctor`;
   pathological inputs and repo edge cases; opt-in login service (`vex daemon install`); fast
   `changes --staged` on large repos.
-- **Windows support** (coming) — named pipes for the daemon in place of Unix sockets, and
-  forward-slash path normalisation so indexes match across platforms.
-- **Distribution** — brew / shell / `cargo binstall` installers; signing and notarisation.
-  Tagged releases already build macOS and Linux archives in CI.
+- **Distribution** — brew / shell installers, a Scoop bucket and winget; signing and
+  notarisation (Windows code signing before winget). Tagged releases build macOS, Linux and
+  Windows archives in CI; Windows on ARM runs the x64 build under emulation.
 - **Call-graph gaps** — Ruby false edges on dynamic
   calls; unresolved typed receivers in Kotlin and PHP; C# and JavaScript untuned.
 - **More languages** — Vue / Svelte / Astro, Jupyter notebooks, Dart, R, Solidity,

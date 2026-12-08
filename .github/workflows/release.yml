@@ -19,11 +19,13 @@ jobs:
       matrix:
         include:
           - { target: aarch64-apple-darwin, os: macos-latest }
-          # Cross-built on Apple silicon; the x64 binary is not run here.
-          - { target: x86_64-apple-darwin, os: macos-latest, cross: true }
-          # 22.04 keeps the glibc floor low enough for older distributions.
-          - { target: x86_64-unknown-linux-gnu, os: ubuntu-22.04 }
-          - { target: aarch64-unknown-linux-gnu, os: ubuntu-22.04-arm }
+          # ONNX Runtime ships no prebuilt library for Intel Macs, so there
+          # is no x86_64-apple-darwin build.
+          # 24.04: ONNX Runtime's prebuilt library needs glibc 2.38+ and a
+          # matching libstdc++, which 22.04 does not have.
+          - { target: x86_64-unknown-linux-gnu, os: ubuntu-24.04 }
+          - { target: aarch64-unknown-linux-gnu, os: ubuntu-24.04-arm }
+          - { target: x86_64-pc-windows-msvc, os: windows-latest }
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -37,11 +39,15 @@ jobs:
         shell: bash
         run: |
           bin=target/${{ matrix.target }}/release/vex
-          if [ "$RUNNER_OS" = macOS ]; then otool -L "$bin"; else ldd "$bin"; fi | tee libs.txt
+          case "$RUNNER_OS" in
+            macOS) otool -L "$bin" ;;
+            Windows) llvm-readobj --coff-imports "$bin.exe" | grep 'Name:' ;;
+            *) ldd "$bin" ;;
+          esac | tee libs.txt
           if grep -qi onnxruntime libs.txt; then echo "::error::vex links ONNX Runtime dynamically"; exit 1; fi
 
       - name: Smoke test
-        if: ${{ !matrix.cross }}
+        shell: bash
         run: target/${{ matrix.target }}/release/vex --version
 
       - name: Package
@@ -52,17 +58,44 @@ jobs:
           [ "$GITHUB_REF_TYPE" = tag ] || version="dev-${GITHUB_SHA::7}"
           name="vex-${version}-${{ matrix.target }}"
           mkdir -p "dist/$name"
-          cp target/${{ matrix.target }}/release/vex "dist/$name/"
           cp -R README.md LICENSE COPYRIGHT THIRD_PARTY_LICENSES.md licenses "dist/$name/"
-          tar -C dist -czf "dist/$name.tar.gz" "$name"
-          (cd dist && shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256")
+          if [ "$RUNNER_OS" = Windows ]; then
+            cp target/${{ matrix.target }}/release/vex.exe "dist/$name/"
+            archive="$name.zip"
+            (cd dist && 7z a -tzip -bso0 "$archive" "$name")
+            (cd dist && sha256sum "$archive" > "$archive.sha256")
+          else
+            cp target/${{ matrix.target }}/release/vex "dist/$name/"
+            archive="$name.tar.gz"
+            tar -C dist -czf "dist/$archive" "$name"
+            (cd dist && shasum -a 256 "$archive" > "$archive.sha256")
+          fi
           echo "name=$name" >> "$GITHUB_OUTPUT"
+
+      - name: Install script runs against the archive
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          # The script as shipped, pointed at this build instead of a release.
+          $name = '${{ steps.package.outputs.name }}'
+          $dir = Join-Path $env:RUNNER_TEMP 'vex-install'
+          $script = Get-Content scripts/install.ps1 -Raw
+          $script = $script.Replace('Invoke-WebRequest "$base/$name.zip" -OutFile $zip -UseBasicParsing',
+            "Copy-Item dist/$name.zip `$zip")
+          $script = $script.Replace('Invoke-WebRequest "$base/$name.zip.sha256" -OutFile "$zip.sha256" -UseBasicParsing',
+            "Copy-Item dist/$name.zip.sha256 `"`$zip.sha256`"")
+          $version = $name -replace '^vex-(.+)-x86_64-pc-windows-msvc$', '$1'
+          if ($version -notmatch '^v') { $version = "v$version" }
+          Set-Content install-test.ps1 $script
+          ./install-test.ps1 -Version $version -InstallDir $dir
+          & "$dir/vex.exe" --version
 
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ steps.package.outputs.name }}
           path: |
             dist/*.tar.gz
+            dist/*.zip
             dist/*.sha256
           if-no-files-found: error
 
@@ -73,10 +106,40 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: dist
           merge-multiple: true
+
+      - name: Installers
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          zip="vex-${GITHUB_REF_NAME}-x86_64-pc-windows-msvc.zip"
+          hash=$(cut -d' ' -f1 "dist/$zip.sha256")
+          cp scripts/install.ps1 dist/install.ps1
+          # A Scoop manifest: `scoop install <url of vex.json>`.
+          jq -n --arg v "$version" --arg tag "$GITHUB_REF_NAME" --arg hash "$hash" \
+            --arg repo "$GITHUB_REPOSITORY" --arg zip "$zip" '{
+              version: $v,
+              description: "Local code intelligence: indexes a repo and serves search and change impact to agents over MCP or the CLI",
+              homepage: "https://github.com/\($repo)",
+              license: "AGPL-3.0-only",
+              suggest: { "Visual C++ runtime": "extras/vcredist2022" },
+              architecture: { "64bit": {
+                url: "https://github.com/\($repo)/releases/download/\($tag)/\($zip)",
+                hash: $hash,
+                extract_dir: ($zip | rtrimstr(".zip"))
+              }},
+              bin: "vex.exe",
+              checkver: { github: "https://github.com/\($repo)" },
+              autoupdate: { architecture: { "64bit": {
+                url: "https://github.com/\($repo)/releases/download/v$version/vex-v$version-x86_64-pc-windows-msvc.zip",
+                extract_dir: "vex-v$version-x86_64-pc-windows-msvc"
+              }}}
+            }' > dist/vex.json
+          cat dist/vex.json
+
       - name: Create the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}

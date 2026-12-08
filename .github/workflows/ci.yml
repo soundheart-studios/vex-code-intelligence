@@ -9,10 +9,15 @@ jobs:
       fail-fast: false
       matrix:
         # ubuntu-24.04-arm runs the NEON-recorded vector parity tests on Linux.
-        os: [macos-latest, ubuntu-latest, ubuntu-24.04-arm]
+        os: [macos-latest, ubuntu-latest, ubuntu-24.04-arm, windows-latest]
     env:
       PW_RUN_ID: ci-${{ github.run_id }}-${{ matrix.os }}
     steps:
+      # Fixtures are compared byte for byte: keep LF endings on Windows.
+      - if: runner.os == 'Windows'
+        run: |
+          git config --global core.autocrlf false
+          git config --global core.longpaths true
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:

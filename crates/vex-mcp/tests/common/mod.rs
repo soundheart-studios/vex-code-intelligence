@@ -11,31 +11,33 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::OnceLock;
 
-/// The `vex` binary, built on first use.
+/// The `vex` binary, built on first use. Cargo names the path it wrote:
+/// where test binaries live differs between Cargo versions (`deps/` or a
+/// per-package build directory), so nothing is derived from our own path.
 pub fn vex_bin() -> &'static Path {
     static BIN: OnceLock<PathBuf> = OnceLock::new();
     BIN.get_or_init(|| {
-        let exe = std::env::current_exe().unwrap();
-        let profile_dir = exe.parent().unwrap().parent().unwrap().to_path_buf();
-        let target_dir = profile_dir.parent().unwrap();
         let mut build = Command::new(env!("CARGO"));
-        build
-            .args([
-                "build",
-                "-q",
-                "-p",
-                "vex-cli",
-                "--bin",
-                "vex",
-                "--target-dir",
-            ])
-            .arg(target_dir);
-        if profile_dir.file_name().is_some_and(|n| n == "release") {
+        build.args([
+            "build",
+            "-q",
+            "-p",
+            "vex-cli",
+            "--bin",
+            "vex",
+            "--message-format=json",
+        ]);
+        if !cfg!(debug_assertions) {
             build.arg("--release");
         }
-        let status = build.status().unwrap();
-        assert!(status.success(), "building the vex binary failed");
-        profile_dir.join(format!("vex{}", std::env::consts::EXE_SUFFIX))
+        let out = build.stderr(Stdio::inherit()).output().unwrap();
+        assert!(out.status.success(), "building the vex binary failed");
+        String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
+            .filter(|m| m["reason"] == "compiler-artifact" && m["target"]["name"] == "vex")
+            .find_map(|m| m["executable"].as_str().map(PathBuf::from))
+            .expect("cargo named no vex executable")
     })
 }
 
@@ -141,7 +143,9 @@ impl Env {
     /// A `vex mcp` session with neither VEX_HOME nor HOME set.
     pub fn mcp_without_home(&self) -> Session {
         let mut c = self.command();
-        c.env_remove("VEX_HOME").env_remove("HOME");
+        c.env_remove("VEX_HOME")
+            .env_remove("HOME")
+            .env_remove("USERPROFILE");
         Session::start(c)
     }
 }

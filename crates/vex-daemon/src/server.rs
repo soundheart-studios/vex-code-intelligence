@@ -211,6 +211,8 @@ struct Shared {
     handler: Arc<dyn Handler>,
     stop: watch::Sender<Option<Exit>>,
     open: AtomicUsize,
+    /// When a connection last closed, in ms since `started`.
+    closed_ms: std::sync::atomic::AtomicU64,
     requests: std::sync::atomic::AtomicU64,
     started: Instant,
     started_at: f64,
@@ -274,6 +276,7 @@ async fn serve(cfg: Config, handler: Arc<dyn Handler>) -> Result<Exit, StartErro
         handler,
         stop,
         open: AtomicUsize::new(0),
+        closed_ms: std::sync::atomic::AtomicU64::new(0),
         requests: std::sync::atomic::AtomicU64::new(0),
         started: Instant::now(),
         started_at,
@@ -290,6 +293,8 @@ async fn serve(cfg: Config, handler: Arc<dyn Handler>) -> Result<Exit, StartErro
                     let s = Arc::clone(&shared);
                     connections.spawn(async move {
                         connection(stream, &s).await;
+                        let ms = s.started.elapsed().as_millis() as u64;
+                        s.closed_ms.fetch_max(ms, Ordering::SeqCst);
                         s.open.fetch_sub(1, Ordering::SeqCst);
                     });
                 }
@@ -301,6 +306,9 @@ async fn serve(cfg: Config, handler: Arc<dyn Handler>) -> Result<Exit, StartErro
             }
             _ = tokio::time::sleep(tick) => {
                 while connections.try_join_next().is_some() {}
+                let closed = shared.started
+                    + Duration::from_millis(shared.closed_ms.load(Ordering::SeqCst));
+                last_activity = last_activity.max(closed);
                 if shared.open.load(Ordering::SeqCst) > 0 {
                     last_activity = Instant::now();
                 } else if let Some(idle) = shared.cfg.idle_exit

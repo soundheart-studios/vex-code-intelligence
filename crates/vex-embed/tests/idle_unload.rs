@@ -31,7 +31,7 @@ fn wait_until(limit: Duration, cond: impl Fn() -> bool) -> bool {
 fn the_model_unloads_after_the_idle_timer_elapses() {
     let loads = Arc::new(AtomicUsize::new(0));
     let drops = Arc::new(AtomicUsize::new(0));
-    let slot = IdleSlot::new(Duration::from_millis(150));
+    let slot = IdleSlot::new(Duration::from_millis(600));
     let load = || -> Result<Model, String> {
         loads.fetch_add(1, Ordering::SeqCst);
         Ok(Model(drops.clone()))
@@ -42,12 +42,12 @@ fn the_model_unloads_after_the_idle_timer_elapses() {
     assert_eq!(slot.with(load, |_| 7).unwrap(), 7);
     assert!(slot.is_loaded());
     assert_eq!(loads.load(Ordering::SeqCst), 1);
-    assert!(slot.idle_remaining().unwrap() <= Duration::from_millis(150));
+    assert!(slot.idle_remaining().unwrap() <= Duration::from_millis(600));
     sleep(Duration::from_millis(60));
     let left = slot.idle_remaining().expect("still loaded");
     assert!(
-        left <= Duration::from_millis(95),
-        "the idle clock is not counting down: {left:?} left after 60ms of 150ms"
+        left <= Duration::from_millis(545),
+        "the idle clock is not counting down: {left:?} left after 60ms of 600ms"
     );
 
     // Use inside the window keeps it resident and does not reload.

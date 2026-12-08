@@ -247,6 +247,7 @@ fn a_hook_exits_zero_even_when_vex_fails_or_times_out() {
         .current_dir(&env.root)
         .env_remove("VEX_HOME")
         .env_remove("HOME")
+        .env_remove("USERPROFILE")
         .env("VEX_DAEMON_AUTOSTART", "never")
         .output()
         .unwrap();
