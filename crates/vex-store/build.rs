@@ -5,10 +5,19 @@ fn main() {
     let dir = "vendor/sqlite-vec";
     println!("cargo:rerun-if-changed={dir}/sqlite-vec.c");
     println!("cargo:rerun-if-changed={dir}/sqlite-vec.h");
+    println!("cargo:rerun-if-changed=msvc/sqlite-vec-msvc.c");
     let arch = std::env::var("CARGO_CFG_TARGET_ARCH").unwrap_or_default();
+    let msvc = std::env::var("CARGO_CFG_TARGET_ENV").is_ok_and(|e| e == "msvc");
+    // cl.exe needs the GCC alignment attribute spelled its own way; the
+    // shim maps it and includes the vendored source unchanged.
+    let source = if msvc {
+        "msvc/sqlite-vec-msvc.c".to_string()
+    } else {
+        format!("{dir}/sqlite-vec.c")
+    };
     let mut build = cc::Build::new();
     build
-        .file(format!("{dir}/sqlite-vec.c"))
+        .file(source)
         .include(dir)
         .define("SQLITE_CORE", None)
         .warnings(false);
@@ -24,6 +33,9 @@ fn main() {
             build
                 .define("SQLITE_VEC_ENABLE_AVX", None)
                 .flag_if_supported("-mavx");
+            if msvc {
+                build.flag("/arch:AVX");
+            }
         }
         _ => {}
     }
